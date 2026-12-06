@@ -14,6 +14,7 @@ const statusEl = document.getElementById('status');
 const errorEl = document.getElementById('error');
 const recordButton = document.getElementById('rec');
 const hearButton = document.getElementById('hear');
+const trimSwitch = document.getElementById('trim');
 const scheduleForm = document.getElementById('schedule-form');
 const scheduleButton = document.getElementById('schedule-btn');
 const stopTimeEl = document.getElementById('stop-time');
@@ -30,7 +31,7 @@ const STATUS_TEXT = {
   [Status.SAVING]: () => 'Saving file…',
 };
 
-let state = { status: Status.IDLE, hear: false };
+let state = { status: Status.IDLE, hear: false, trim: true };
 // Whether the duration fields hold the user's editable duration, as opposed
 // to nothing yet or the countdown.
 let durationShown = false;
@@ -103,6 +104,9 @@ function render(next) {
     state.status === Status.RECORDING ? 'Stop and save file' : 'Start recording this tab';
   recordButton.disabled = state.status === Status.SAVING;
   hearLabel.textContent = state.hear ? 'Mute (keep recording)' : 'Unmute (hear it)';
+  trimSwitch.checked = state.trim;
+  // Once the recording has ended, the choice has been applied.
+  trimSwitch.disabled = state.status === Status.SAVING;
   renderSchedule();
   errorEl.textContent = state.error ?? '';
 }
@@ -154,6 +158,10 @@ scheduleForm.addEventListener('submit', (event) => {
 
 hearButton.addEventListener('click', () =>
   request(MessageType.SET_HEAR, { hear: !state.hear }),
+);
+
+trimSwitch.addEventListener('change', () =>
+  request(MessageType.SET_TRIM, { trim: trimSwitch.checked }),
 );
 
 // Keeps the popup in sync with changes made elsewhere: the keyboard shortcut,

@@ -2,6 +2,7 @@
 // worker is suspended after about 30 seconds of inactivity.
 
 const HEAR_KEY = 'hear';
+const TRIM_KEY = 'trim';
 const AUTO_STOP_SECONDS_KEY = 'autoStopSeconds';
 const DEFAULT_AUTO_STOP_SECONDS = 60 * 60;
 const SAVE_KEYS = ['saving', 'downloadId'];
@@ -15,6 +16,17 @@ export const hearPreference = {
   },
   set(hear) {
     return chrome.storage.local.set({ [HEAR_KEY]: hear });
+  },
+};
+
+/** Whether the silence at both ends of a recording is trimmed when saving. */
+export const trimPreference = {
+  async get() {
+    const { [TRIM_KEY]: trim = true } = await chrome.storage.local.get(TRIM_KEY);
+    return trim;
+  },
+  set(trim) {
+    return chrome.storage.local.set({ [TRIM_KEY]: trim });
   },
 };
 

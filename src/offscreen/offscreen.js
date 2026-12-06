@@ -37,7 +37,9 @@ const recorder = new TabAudioRecorder({
 });
 
 listen(Target.OFFSCREEN, {
-  [MessageType.START_CAPTURE]: ({ streamId, hear }) => recorder.start(streamId, hear),
+  [MessageType.START_CAPTURE]: ({ streamId, hear, trim }) =>
+    recorder.start(streamId, { hear, trim }),
   [MessageType.STOP_CAPTURE]: () => recorder.stop(),
   [MessageType.SET_MONITOR]: ({ hear }) => recorder.setMonitor(hear),
+  [MessageType.SET_CAPTURE_TRIM]: ({ trim }) => recorder.setTrim(trim),
 });

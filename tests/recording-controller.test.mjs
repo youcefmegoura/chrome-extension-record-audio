@@ -22,11 +22,12 @@ function messagesOfType(type) {
   return chrome.sentMessages.filter((message) => message.type === type);
 }
 
-test('is idle and muted by default', async () => {
+test('is idle, muted and set to trim by default', async () => {
   const state = await controller.getState();
 
   assert.equal(state.status, 'idle');
   assert.equal(state.hear, false);
+  assert.equal(state.trim, true);
   assert.equal(state.autoStopSeconds, 3600);
   assert.equal(state.error, undefined);
   assert.equal(chrome.badge.text, '');
@@ -42,7 +43,7 @@ test('start opens the offscreen document and starts the capture', async () => {
     {
       target: 'offscreen',
       type: 'start-capture',
-      payload: { streamId: 'stream-id', hear: false },
+      payload: { streamId: 'stream-id', hear: false, trim: true },
     },
   ]);
 });
@@ -234,6 +235,24 @@ test('the hear preference is remembered and forwarded to the recorder', async ()
   assert.equal(chrome.badge.color, '#188038');
   assert.deepEqual(messagesOfType('set-monitor').at(-1).payload, { hear: true });
   assert.equal((await controller.toggleHear()).hear, false);
+});
+
+test('the trim preference is remembered and forwarded to the recorder', async () => {
+  await controller.start(TAB_ID);
+
+  const state = await controller.setTrim(false);
+
+  assert.equal(state.trim, false);
+  assert.deepEqual(messagesOfType('set-capture-trim').at(-1).payload, { trim: false });
+  assert.equal((await controller.getState()).trim, false);
+});
+
+test('the trim preference can change when nothing is recording', async () => {
+  await controller.setTrim(false);
+  await controller.start(TAB_ID);
+
+  assert.equal(messagesOfType('set-capture-trim').length, 0);
+  assert.equal(messagesOfType('start-capture')[0].payload.trim, false);
 });
 
 test('an automatic stop can be scheduled and cancelled while recording', async () => {
