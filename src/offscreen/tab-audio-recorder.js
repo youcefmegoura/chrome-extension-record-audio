@@ -4,6 +4,13 @@
 // the captured stream is played back through a gain node: gain 1 = audible,
 // gain 0 = silent. The recorder reads the stream directly, so the recording
 // is identical whichever way the gain is set.
+//
+// A sound meter listens to the same stream. When the recording ends, it tells
+// where the audible part starts and ends, so that the silence around it can
+// be trimmed from the file.
+
+import { trimRecording } from './mp4-trimmer.js';
+import { SoundMeter } from './sound-meter.js';
 
 // AAC-LC in an MP4 container, saved as .m4a. Chrome can record it since
 // version 126, provided the platform ships an AAC encoder.
@@ -12,6 +19,9 @@ const CONTAINER_TYPE = 'audio/mp4';
 // Favors small files; fine for speech, audibly lossy for music.
 const AUDIO_BITS_PER_SECOND = 64_000;
 const CHUNK_INTERVAL_MS = 1000;
+// Silence kept on each side of the audible part when trimming. It also covers
+// what the sound meter and the two clocks involved cannot resolve.
+const TRIM_MARGIN_SECONDS = 0.5;
 
 export class TabAudioRecorder {
   #onComplete;
@@ -19,7 +29,11 @@ export class TabAudioRecorder {
   #stream = null;
   #audioContext = null;
   #monitorGain = null;
+  #soundMeter = null;
   #recorder = null;
+  // When the recorder started, on the clock of the audio context (seconds).
+  #startedAt = null;
+  #trim = true;
   #chunks = [];
 
   /**
@@ -27,14 +41,20 @@ export class TabAudioRecorder {
    * @param {(recording: Blob) => void} callbacks.onComplete called when the
    *   recording ends, whether stop() was called or the tab was closed.
    * @param {(error: Error) => void} callbacks.onError called when the
-   *   recording ends without any audio.
+   *   recording ends with nothing to save.
    */
   constructor({ onComplete, onError }) {
     this.#onComplete = onComplete;
     this.#onError = onError;
   }
 
-  async start(streamId, hear) {
+  /**
+   * @param {string} streamId
+   * @param {object} options
+   * @param {boolean} options.hear whether the user hears the tab
+   * @param {boolean} options.trim whether to trim the silence at both ends
+   */
+  async start(streamId, { hear, trim }) {
     if (this.#recorder) throw new Error('A recording is already in progress.');
     if (!MediaRecorder.isTypeSupported(MIME_TYPE)) {
       throw new Error('This browser cannot record .m4a (AAC) audio.');
@@ -46,7 +66,8 @@ export class TabAudioRecorder {
         },
         video: false,
       });
-      await this.#startMonitor(hear);
+      this.#trim = trim;
+      await this.#startAudioGraph(hear);
       this.#startRecorder();
     } catch (err) {
       this.#release();
@@ -58,16 +79,28 @@ export class TabAudioRecorder {
     if (this.#monitorGain) this.#monitorGain.gain.value = hear ? 1 : 0;
   }
 
+  /** Can change until the recording ends: the last value applies. */
+  setTrim(trim) {
+    this.#trim = trim;
+  }
+
   stop() {
     if (this.#recorder && this.#recorder.state !== 'inactive') this.#recorder.stop();
   }
 
-  async #startMonitor(hear) {
+  async #startAudioGraph(hear) {
     this.#audioContext = new AudioContext();
+    const source = this.#audioContext.createMediaStreamSource(this.#stream);
     this.#monitorGain = this.#audioContext.createGain();
     this.setMonitor(hear);
-    this.#audioContext.createMediaStreamSource(this.#stream).connect(this.#monitorGain);
+    source.connect(this.#monitorGain);
     this.#monitorGain.connect(this.#audioContext.destination);
+    try {
+      this.#soundMeter = await SoundMeter.attach(this.#audioContext, source);
+    } catch (err) {
+      // Trimming is a convenience: record without it rather than not at all.
+      console.error('No sound meter; the recording will not be trimmed:', err);
+    }
     await this.#audioContext.resume();
   }
 
@@ -80,17 +113,47 @@ export class TabAudioRecorder {
     this.#recorder.ondataavailable = ({ data }) => {
       if (data.size > 0) this.#chunks.push(data);
     };
+    this.#recorder.onstart = () => {
+      this.#startedAt = this.#audioContext.currentTime;
+    };
     this.#recorder.onerror = ({ error }) => console.error('Recorder error:', error);
     // Fires on stop(), on a recorder error, and when the tab is closed.
     this.#recorder.onstop = () => this.#finish();
     this.#recorder.start(CHUNK_INTERVAL_MS);
   }
 
-  #finish() {
+  async #finish() {
     const recording = new Blob(this.#chunks, { type: CONTAINER_TYPE });
+    const trim = this.#trim;
+    const timeline = this.#readTimeline();
     this.#release();
-    if (recording.size > 0) this.#onComplete(recording);
-    else this.#onError(new Error('No audio was captured.'));
+
+    if (recording.size === 0) {
+      this.#onError(new Error('No audio was captured.'));
+    } else if (!trim || !timeline) {
+      this.#onComplete(recording);
+    } else if (!timeline.audible) {
+      this.#onError(new Error('Only silence was recorded, so no file was saved.'));
+    } else {
+      this.#onComplete(await trimmed(recording, timeline));
+    }
+  }
+
+  /**
+   * Describes the recording in seconds from its start: its duration and the
+   * part to keep when trimming (null if there was only silence). Returns null
+   * if this is unknown, because the sound meter or the recorder did not start.
+   */
+  #readTimeline() {
+    if (!this.#soundMeter || this.#startedAt === null) return null;
+    const sound = this.#soundMeter.soundInterval;
+    return {
+      duration: this.#audioContext.currentTime - this.#startedAt,
+      audible: sound && {
+        from: sound.first - this.#startedAt - TRIM_MARGIN_SECONDS,
+        until: sound.last - this.#startedAt + TRIM_MARGIN_SECONDS,
+      },
+    };
   }
 
   #release() {
@@ -99,7 +162,19 @@ export class TabAudioRecorder {
     this.#stream = null;
     this.#audioContext = null;
     this.#monitorGain = null;
+    this.#soundMeter = null;
     this.#recorder = null;
+    this.#startedAt = null;
     this.#chunks = [];
+  }
+}
+
+/** Trims `recording`, or returns it whole if it cannot be trimmed. */
+async function trimmed(recording, { duration, audible }) {
+  try {
+    return await trimRecording(recording, { ...audible, duration });
+  } catch (err) {
+    console.error('The recording could not be trimmed and is saved whole:', err);
+    return recording;
   }
 }

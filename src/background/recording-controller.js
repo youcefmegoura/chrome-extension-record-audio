@@ -23,6 +23,7 @@ import {
   hearPreference,
   lastError,
   saveSession,
+  trimPreference,
 } from './storage.js';
 
 const SETTLED_DOWNLOAD_STATES = ['complete', 'interrupted'];
@@ -39,16 +40,17 @@ function exclusive(task) {
 
 /** @returns {Promise<import('../shared/messages.js').RecorderState>} */
 async function readState() {
-  const [sessionActive, { saving }, hear, autoStopSeconds, stopAt, error] =
+  const [sessionActive, { saving }, hear, trim, autoStopSeconds, stopAt, error] =
     await Promise.all([
       offscreenDocument.exists(),
       saveSession.get(),
       hearPreference.get(),
+      trimPreference.get(),
       autoStopPreference.get(),
       autoStop.scheduledTime(),
       lastError.get(),
     ]);
-  const common = { hear, autoStopSeconds, ...(error && { error }) };
+  const common = { hear, trim, autoStopSeconds, ...(error && { error }) };
   if (!sessionActive) return { status: Status.IDLE, ...common };
   if (saving) return { status: Status.SAVING, ...common };
   // `stopAt` is when the recording will stop by itself, or null.
@@ -112,6 +114,7 @@ async function startRecording(tabId) {
     await command(MessageType.START_CAPTURE, {
       streamId,
       hear: await hearPreference.get(),
+      trim: await trimPreference.get(),
     });
   } catch (err) {
     await endSession();
@@ -134,6 +137,15 @@ async function applyHear(hear) {
   await hearPreference.set(hear);
   if (await offscreenDocument.exists()) {
     await command(MessageType.SET_MONITOR, { hear });
+  }
+}
+
+// The recorder trims when the recording ends, so the choice can still change
+// while recording.
+async function applyTrim(trim) {
+  await trimPreference.set(trim);
+  if (await offscreenDocument.exists()) {
+    await command(MessageType.SET_CAPTURE_TRIM, { trim });
   }
 }
 
@@ -207,6 +219,7 @@ export const getState = () => execute(() => {});
 export const start = (tabId) => executeUserAction(() => startRecording(tabId));
 export const stop = () => executeUserAction(stopRecording);
 export const setHear = (hear) => executeUserAction(() => applyHear(hear));
+export const setTrim = (trim) => executeUserAction(() => applyTrim(trim));
 export const setAutoStop = (seconds) => executeUserAction(() => applyAutoStop(seconds));
 export const cancelAutoStop = () => executeUserAction(() => autoStop.cancel());
 export const toggleHear = () =>

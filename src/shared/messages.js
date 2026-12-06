@@ -14,12 +14,14 @@ export const MessageType = Object.freeze({
   START: 'start',
   STOP: 'stop',
   SET_HEAR: 'set-hear',
+  SET_TRIM: 'set-trim',
   SET_AUTO_STOP: 'set-auto-stop',
   CANCEL_AUTO_STOP: 'cancel-auto-stop',
   // background -> offscreen
   START_CAPTURE: 'start-capture',
   STOP_CAPTURE: 'stop-capture',
   SET_MONITOR: 'set-monitor',
+  SET_CAPTURE_TRIM: 'set-capture-trim',
   // offscreen -> background
   RECORDING_READY: 'recording-ready',
   RECORDING_FAILED: 'recording-failed',
@@ -39,6 +41,8 @@ export const Status = Object.freeze({
  * @typedef {object} RecorderState
  * @property {'idle' | 'recording' | 'saving'} status
  * @property {boolean} hear whether the user hears the tab while it is recorded
+ * @property {boolean} trim whether the silence at the start and at the end of
+ *   a recording is removed from the saved file
  * @property {number} autoStopSeconds the duration last chosen for the automatic stop
  * @property {number | null} [stopAt] when the recording stops by itself (ms
  *   since epoch), or null; only present while recording

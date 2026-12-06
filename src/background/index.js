@@ -14,6 +14,7 @@ listen(Target.BACKGROUND, {
   [MessageType.START]: ({ tabId }) => controller.start(tabId),
   [MessageType.STOP]: () => controller.stop(),
   [MessageType.SET_HEAR]: ({ hear }) => controller.setHear(hear),
+  [MessageType.SET_TRIM]: ({ trim }) => controller.setTrim(trim),
   [MessageType.SET_AUTO_STOP]: ({ seconds }) => controller.setAutoStop(seconds),
   [MessageType.CANCEL_AUTO_STOP]: () => controller.cancelAutoStop(),
   [MessageType.RECORDING_READY]: ({ url }) => controller.handleRecordingReady(url),

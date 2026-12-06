@@ -17,6 +17,8 @@ gets the full audio.
   is muted.
 - Automatic stop: end and save the recording after a duration you choose
   (hours, minutes and seconds), with a live countdown.
+- Trims the silence at the start and at the end of the recording, without
+  re-encoding it. On by default; a switch in the popup turns it off.
 - Saves the file automatically if the recorded tab is closed.
 - If a recording cannot be saved, the toolbar badge shows `!` and the popup
   says why the next time you open it.
@@ -57,6 +59,14 @@ counted from the click. The fields then lock and count down, and the button
 becomes **Cancel**, which removes the timer and keeps recording. The popup can
 stay closed: the recording is stopped and saved in the background.
 
+With **Trim silence at start and end** on, the saved file starts shortly
+before the first sound and ends shortly after the last one; silences in
+between are kept. The cut is made on one-second boundaries, so up to a second
+or so of silence can remain on each side. If the whole recording is silent, no
+file is saved and the popup says so. The switch can be changed at any time,
+including while recording: the position it is in when the recording ends is
+the one that counts.
+
 Chrome cannot capture its own pages (`chrome://...`, the Web Store); starting a
 recording there shows an error.
 
@@ -75,6 +85,15 @@ in an [offscreen document](https://developer.chrome.com/docs/extensions/referenc
    stream directly, so the gain never affects the file.
 4. When the recording ends, the service worker downloads it and closes the
    offscreen document once the download has finished.
+
+Trimming does not decode the audio, which would not fit in memory for a long
+recording. While recording, an
+[audio worklet](https://developer.mozilla.org/en-US/docs/Web/API/AudioWorklet)
+notes when the tab was first and last audible. The recorder writes a
+fragmented MP4, about one second of audio per fragment, each decodable on its
+own: trimming drops the fragments outside the audible part and shifts the
+start times of the others. If the file is not laid out as expected, it is
+saved whole.
 
 The service worker keeps no state in memory, because Chrome suspends it when
 idle. The existence of the offscreen document tells whether a recording is in
