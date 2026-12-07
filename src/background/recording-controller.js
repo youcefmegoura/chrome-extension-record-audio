@@ -156,12 +156,15 @@ async function applyAutoStop(seconds) {
   await autoStopPreference.set(seconds);
 }
 
-/** Names the file after the local time at which the recording was saved. */
-export function buildFilename(date) {
+/**
+ * Names the file after the local time at which the recording was saved.
+ * `extension` depends on the format the browser could record in.
+ */
+export function buildFilename(date, extension) {
   const pad = (value) => String(value).padStart(2, '0');
   const day = [date.getFullYear(), date.getMonth() + 1, date.getDate()].map(pad).join('-');
   const time = [date.getHours(), date.getMinutes(), date.getSeconds()].map(pad).join('-');
-  return `tab-audio-${day}T${time}.m4a`;
+  return `tab-audio-${day}T${time}.${extension}`;
 }
 
 /** Ends the session once the download can no longer need the recorded data. */
@@ -173,7 +176,7 @@ async function finishSave(downloadState) {
   }
 }
 
-async function saveRecording(url) {
+async function saveRecording(url, extension) {
   // The offscreen document repeats its message until it is acknowledged, so
   // the same recording can be announced twice.
   if ((await saveSession.get()).downloadId !== null) return;
@@ -182,7 +185,7 @@ async function saveRecording(url) {
   try {
     const downloadId = await chrome.downloads.download({
       url,
-      filename: buildFilename(new Date()),
+      filename: buildFilename(new Date(), extension),
     });
     await saveSession.setDownloadId(downloadId);
     // The download may have settled before its id was stored, in which case
@@ -227,7 +230,8 @@ export const toggleHear = () =>
 
 export const handleAutoStopAlarm = () => execute(stopRecording);
 export const handleSaveWatchdogAlarm = () => execute(recoverSave);
-export const handleRecordingReady = (url) => execute(() => saveRecording(url));
+export const handleRecordingReady = (url, extension) =>
+  execute(() => saveRecording(url, extension));
 
 export const handleRecordingFailed = (message) =>
   execute(async () => {

@@ -30,8 +30,11 @@ async function report(type, payload) {
 const recorder = new TabAudioRecorder({
   // The service worker downloads the recording from this URL, then closes
   // this document, which releases the data.
-  onComplete: (recording) =>
-    report(MessageType.RECORDING_READY, { url: URL.createObjectURL(recording) }),
+  onComplete: (recording, extension) =>
+    report(MessageType.RECORDING_READY, {
+      url: URL.createObjectURL(recording),
+      extension,
+    }),
   onError: (err) =>
     report(MessageType.RECORDING_FAILED, { message: describeError(err) }),
 });

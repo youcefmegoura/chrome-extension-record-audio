@@ -8,7 +8,8 @@ gets the full audio.
 
 ## Features
 
-- Records the current tab's audio (AAC in MP4, 64 kbit/s).
+- Records the current tab's audio (AAC in MP4, 64 kbit/s). Where the browser
+  cannot encode AAC, it records Opus in MP4 instead (see [Usage](#usage)).
 - Listening is independent from recording: mute the tab for yourself while it
   keeps being recorded.
 - Keyboard shortcut to mute or unmute: `Alt+Shift+M` (editable in
@@ -51,6 +52,11 @@ Earlier versions are on the
    unless you unmuted last time.
 4. Click **Stop and save file**. The recording is downloaded as
    `tab-audio-<date>T<time>.m4a` (local time) in your downloads folder.
+
+Chrome relies on the operating system to encode AAC. Where there is no
+encoder, as on Linux and in Chromium builds without proprietary codecs, the
+recording is saved as Opus in a `.mp4` file instead. Chrome, Firefox, VLC and
+ffmpeg play it; some other players do not.
 
 While a recording is running, the popup shows a **Stop automatically** card.
 Set a duration in hours, minutes and seconds (30 seconds to 23 h 59 min 59 s)

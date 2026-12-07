@@ -10,11 +10,10 @@
 // be trimmed from the file.
 
 import { trimRecording } from './mp4-trimmer.js';
+import { pickRecordingFormat } from './recording-format.js';
 import { SoundMeter } from './sound-meter.js';
 
-// AAC-LC in an MP4 container, saved as .m4a. Chrome can record it since
-// version 126, provided the platform ships an AAC encoder.
-const MIME_TYPE = 'audio/mp4;codecs=mp4a.40.2';
+// Every recording format is an MP4 file, whichever codec it holds.
 const CONTAINER_TYPE = 'audio/mp4';
 // Favors small files; fine for speech, audibly lossy for music.
 const AUDIO_BITS_PER_SECOND = 64_000;
@@ -31,6 +30,8 @@ export class TabAudioRecorder {
   #monitorGain = null;
   #soundMeter = null;
   #recorder = null;
+  // The format of the recording in progress, chosen when it starts.
+  #format = null;
   // When the recorder started, on the clock of the audio context (seconds).
   #startedAt = null;
   #trim = true;
@@ -38,8 +39,9 @@ export class TabAudioRecorder {
 
   /**
    * @param {object} callbacks
-   * @param {(recording: Blob) => void} callbacks.onComplete called when the
-   *   recording ends, whether stop() was called or the tab was closed.
+   * @param {(recording: Blob, extension: string) => void} callbacks.onComplete
+   *   called with the recording and the extension of the file to save it as
+   *   when the recording ends, whether stop() was called or the tab was closed.
    * @param {(error: Error) => void} callbacks.onError called when the
    *   recording ends with nothing to save.
    */
@@ -56,10 +58,10 @@ export class TabAudioRecorder {
    */
   async start(streamId, { hear, trim }) {
     if (this.#recorder) throw new Error('A recording is already in progress.');
-    if (!MediaRecorder.isTypeSupported(MIME_TYPE)) {
-      throw new Error('This browser cannot record .m4a (AAC) audio.');
-    }
     try {
+      this.#format = pickRecordingFormat((mimeType) =>
+        MediaRecorder.isTypeSupported(mimeType),
+      );
       this.#stream = await navigator.mediaDevices.getUserMedia({
         audio: {
           mandatory: { chromeMediaSource: 'tab', chromeMediaSourceId: streamId },
@@ -107,7 +109,7 @@ export class TabAudioRecorder {
   #startRecorder() {
     this.#chunks = [];
     this.#recorder = new MediaRecorder(this.#stream, {
-      mimeType: MIME_TYPE,
+      mimeType: this.#format.mimeType,
       audioBitsPerSecond: AUDIO_BITS_PER_SECOND,
     });
     this.#recorder.ondataavailable = ({ data }) => {
@@ -124,6 +126,7 @@ export class TabAudioRecorder {
 
   async #finish() {
     const recording = new Blob(this.#chunks, { type: CONTAINER_TYPE });
+    const { extension } = this.#format;
     const trim = this.#trim;
     const timeline = this.#readTimeline();
     this.#release();
@@ -131,11 +134,11 @@ export class TabAudioRecorder {
     if (recording.size === 0) {
       this.#onError(new Error('No audio was captured.'));
     } else if (!trim || !timeline) {
-      this.#onComplete(recording);
+      this.#onComplete(recording, extension);
     } else if (!timeline.audible) {
       this.#onError(new Error('Only silence was recorded, so no file was saved.'));
     } else {
-      this.#onComplete(await trimmed(recording, timeline));
+      this.#onComplete(await trimmed(recording, timeline), extension);
     }
   }
 
@@ -164,6 +167,7 @@ export class TabAudioRecorder {
     this.#monitorGain = null;
     this.#soundMeter = null;
     this.#recorder = null;
+    this.#format = null;
     this.#startedAt = null;
     this.#chunks = [];
   }
