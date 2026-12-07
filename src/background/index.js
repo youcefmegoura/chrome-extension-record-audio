@@ -17,7 +17,8 @@ listen(Target.BACKGROUND, {
   [MessageType.SET_TRIM]: ({ trim }) => controller.setTrim(trim),
   [MessageType.SET_AUTO_STOP]: ({ seconds }) => controller.setAutoStop(seconds),
   [MessageType.CANCEL_AUTO_STOP]: () => controller.cancelAutoStop(),
-  [MessageType.RECORDING_READY]: ({ url }) => controller.handleRecordingReady(url),
+  [MessageType.RECORDING_READY]: ({ url, extension }) =>
+    controller.handleRecordingReady(url, extension),
   [MessageType.RECORDING_FAILED]: ({ message }) =>
     controller.handleRecordingFailed(message),
 });

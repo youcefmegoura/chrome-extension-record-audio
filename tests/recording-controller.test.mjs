@@ -6,6 +6,7 @@ import { createFakeChrome } from './fake-chrome.mjs';
 
 const TAB_ID = 7;
 const RECORDING_URL = 'blob:recording';
+const EXTENSION = 'm4a';
 const AUTO_STOP_ALARM = 'auto-stop';
 const SAVE_WATCHDOG_ALARM = 'save-watchdog';
 
@@ -100,7 +101,7 @@ test('a finished recording is downloaded, then the session ends', async () => {
   await controller.start(TAB_ID);
   await controller.stop();
 
-  const saving = await controller.handleRecordingReady(RECORDING_URL);
+  const saving = await controller.handleRecordingReady(RECORDING_URL, EXTENSION);
   assert.equal(saving.status, 'saving');
   assert.equal(chrome.downloads.requests[0].url, RECORDING_URL);
   assert.match(chrome.downloads.requests[0].filename, /^tab-audio-.+\.m4a$/);
@@ -120,15 +121,15 @@ test('a download that settles before its id is stored still ends the session', a
   chrome.downloads.initialState = 'complete';
   await controller.start(TAB_ID);
 
-  const state = await controller.handleRecordingReady(RECORDING_URL);
+  const state = await controller.handleRecordingReady(RECORDING_URL, EXTENSION);
 
   assert.equal(state.status, 'idle');
 });
 
 test('a recording announced twice is downloaded once', async () => {
   await controller.start(TAB_ID);
-  await controller.handleRecordingReady(RECORDING_URL);
-  await controller.handleRecordingReady(RECORDING_URL);
+  await controller.handleRecordingReady(RECORDING_URL, EXTENSION);
+  await controller.handleRecordingReady(RECORDING_URL, EXTENSION);
 
   assert.equal(chrome.downloads.requests.length, 1);
 });
@@ -136,7 +137,7 @@ test('a recording announced twice is downloaded once', async () => {
 test('a recording that ends by itself is saved without a stop request', async () => {
   await controller.start(TAB_ID);
 
-  const state = await controller.handleRecordingReady(RECORDING_URL);
+  const state = await controller.handleRecordingReady(RECORDING_URL, EXTENSION);
 
   assert.equal(state.status, 'saving');
   assert.equal(chrome.downloads.requests.length, 1);
@@ -144,7 +145,7 @@ test('a recording that ends by itself is saved without a stop request', async ()
 
 test('downloads of other origins are ignored', async () => {
   await controller.start(TAB_ID);
-  await controller.handleRecordingReady(RECORDING_URL);
+  await controller.handleRecordingReady(RECORDING_URL, EXTENSION);
 
   await controller.handleDownloadChanged({ id: 99, state: { current: 'complete' } });
 
@@ -153,7 +154,7 @@ test('downloads of other origins are ignored', async () => {
 
 test('an interrupted download is reported, even to a popup opened later', async () => {
   await controller.start(TAB_ID);
-  await controller.handleRecordingReady(RECORDING_URL);
+  await controller.handleRecordingReady(RECORDING_URL, EXTENSION);
 
   await controller.handleDownloadChanged(chrome.downloads.settle(1, 'interrupted'));
 
@@ -197,7 +198,7 @@ test('the watchdog ends a save whose recording never arrives', async () => {
 
 test('the watchdog keeps waiting for a download in progress', async () => {
   await controller.start(TAB_ID);
-  await controller.handleRecordingReady(RECORDING_URL);
+  await controller.handleRecordingReady(RECORDING_URL, EXTENSION);
   chrome.alarms.all.delete(SAVE_WATCHDOG_ALARM); // the alarm has just fired
 
   const state = await controller.handleSaveWatchdogAlarm();
@@ -209,7 +210,7 @@ test('the watchdog keeps waiting for a download in progress', async () => {
 
 test('the watchdog finishes a save whose download event was missed', async () => {
   await controller.start(TAB_ID);
-  await controller.handleRecordingReady(RECORDING_URL);
+  await controller.handleRecordingReady(RECORDING_URL, EXTENSION);
   chrome.downloads.settle(1, 'complete');
 
   const state = await controller.handleSaveWatchdogAlarm();
@@ -293,8 +294,9 @@ test('the automatic stop alarm stops the recording', async () => {
   assert.equal(chrome.alarms.all.has(AUTO_STOP_ALARM), false);
 });
 
-test('the file is named after the local time', () => {
-  const name = controller.buildFilename(new Date(2026, 0, 2, 3, 4, 5));
+test('the file is named after the local time and the recording format', () => {
+  const date = new Date(2026, 0, 2, 3, 4, 5);
 
-  assert.equal(name, 'tab-audio-2026-01-02T03-04-05.m4a');
+  assert.equal(controller.buildFilename(date, 'm4a'), 'tab-audio-2026-01-02T03-04-05.m4a');
+  assert.equal(controller.buildFilename(date, 'mp4'), 'tab-audio-2026-01-02T03-04-05.mp4');
 });
