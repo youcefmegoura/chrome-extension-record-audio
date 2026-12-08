@@ -123,7 +123,8 @@ async function startRecording(tabId) {
 }
 
 // Reached from the popup and from the automatic stop alarm. If the offscreen
-// document never hands the recording over, the save watchdog ends the session.
+// document stops preparing the recording without handing it over, the save
+// watchdog ends the session.
 async function stopRecording() {
   const { status } = await readState();
   if (status !== Status.RECORDING) return;
@@ -198,12 +199,30 @@ async function saveRecording(url, extension) {
   }
 }
 
-// Reached when a save has been pending for a while. Operations run one at a
-// time, so by now any download that was going to start has started.
+/**
+ * Whether the offscreen document is still preparing the recording or handing
+ * it over. A document that does not answer is not.
+ */
+async function recorderIsFinishing() {
+  try {
+    const response = await send(Target.OFFSCREEN, MessageType.IS_FINISHING);
+    return response?.finishing === true;
+  } catch {
+    return false;
+  }
+}
+
+// Reached when a save has been pending for a while.
 async function recoverSave() {
   const { status } = await readState();
   if (status !== Status.SAVING) return;
   const { downloadId } = await saveSession.get();
+  if (downloadId === null && (await recorderIsFinishing())) {
+    // A long recording can take a while to prepare: check again later. The
+    // recorder gives up by itself, so this does not last forever.
+    await saveWatchdog.arm();
+    return;
+  }
   const [download] =
     downloadId === null ? [] : await chrome.downloads.search({ id: downloadId });
   if (!download) {

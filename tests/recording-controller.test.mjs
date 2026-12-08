@@ -196,6 +196,46 @@ test('the watchdog ends a save whose recording never arrives', async () => {
   assert.equal(chrome.offscreen.open, false);
 });
 
+test('the watchdog keeps waiting while the recorder prepares the recording', async () => {
+  await controller.start(TAB_ID);
+  await controller.stop();
+  chrome.alarms.all.delete(SAVE_WATCHDOG_ALARM); // the alarm has just fired
+  chrome.offscreen.respond = ({ type }) =>
+    type === 'is-finishing' ? { finishing: true } : undefined;
+
+  const state = await controller.handleSaveWatchdogAlarm();
+
+  assert.equal(state.status, 'saving');
+  assert.equal(state.error, undefined);
+  assert.equal(chrome.offscreen.open, true);
+  assert.ok(chrome.alarms.all.has(SAVE_WATCHDOG_ALARM));
+});
+
+test('the watchdog ends a save whose recorder is done without a recording', async () => {
+  await controller.start(TAB_ID);
+  await controller.stop();
+  chrome.offscreen.respond = () => ({ finishing: false });
+
+  const state = await controller.handleSaveWatchdogAlarm();
+
+  assert.equal(state.status, 'idle');
+  assert.equal(state.error, 'The recording could not be saved.');
+});
+
+test('the watchdog ends a save whose recorder cannot be reached', async () => {
+  await controller.start(TAB_ID);
+  await controller.stop();
+  chrome.offscreen.respond = () => {
+    throw new Error('Receiving end does not exist.');
+  };
+
+  const state = await controller.handleSaveWatchdogAlarm();
+
+  assert.equal(state.status, 'idle');
+  assert.equal(state.error, 'The recording could not be saved.');
+  assert.equal(chrome.offscreen.open, false);
+});
+
 test('the watchdog keeps waiting for a download in progress', async () => {
   await controller.start(TAB_ID);
   await controller.handleRecordingReady(RECORDING_URL, EXTENSION);

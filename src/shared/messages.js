@@ -22,6 +22,7 @@ export const MessageType = Object.freeze({
   STOP_CAPTURE: 'stop-capture',
   SET_MONITOR: 'set-monitor',
   SET_CAPTURE_TRIM: 'set-capture-trim',
+  IS_FINISHING: 'is-finishing',
   // offscreen -> background
   RECORDING_READY: 'recording-ready',
   RECORDING_FAILED: 'recording-failed',

@@ -45,4 +45,5 @@ listen(Target.OFFSCREEN, {
   [MessageType.STOP_CAPTURE]: () => recorder.stop(),
   [MessageType.SET_MONITOR]: ({ hear }) => recorder.setMonitor(hear),
   [MessageType.SET_CAPTURE_TRIM]: ({ trim }) => recorder.setTrim(trim),
+  [MessageType.IS_FINISHING]: () => ({ finishing: recorder.finishing }),
 });

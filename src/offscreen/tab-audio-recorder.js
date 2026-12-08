@@ -21,6 +21,9 @@ const CHUNK_INTERVAL_MS = 1000;
 // Silence kept on each side of the audible part when trimming. It also covers
 // what the sound meter and the two clocks involved cannot resolve.
 const TRIM_MARGIN_SECONDS = 0.5;
+// How long trimming may take before the recording is saved whole instead.
+// It bounds the time a recording takes to be ready once it has ended.
+const TRIM_TIME_LIMIT_MS = 60_000;
 
 export class TabAudioRecorder {
   #onComplete;
@@ -36,13 +39,17 @@ export class TabAudioRecorder {
   #startedAt = null;
   #trim = true;
   #chunks = [];
+  #finishing = false;
 
   /**
+   * Both callbacks may return a promise; the recorder is `finishing` until
+   * it settles.
+   *
    * @param {object} callbacks
-   * @param {(recording: Blob, extension: string) => void} callbacks.onComplete
+   * @param {(recording: Blob, extension: string) => unknown} callbacks.onComplete
    *   called with the recording and the extension of the file to save it as
    *   when the recording ends, whether stop() was called or the tab was closed.
-   * @param {(error: Error) => void} callbacks.onError called when the
+   * @param {(error: Error) => unknown} callbacks.onError called when the
    *   recording ends with nothing to save.
    */
   constructor({ onComplete, onError }) {
@@ -90,6 +97,14 @@ export class TabAudioRecorder {
     if (this.#recorder && this.#recorder.state !== 'inactive') this.#recorder.stop();
   }
 
+  /**
+   * Whether a recording has ended and is still being prepared or handed over
+   * to its callback. This lasts a bounded time.
+   */
+  get finishing() {
+    return this.#finishing;
+  }
+
   async #startAudioGraph(hear) {
     this.#audioContext = new AudioContext();
     const source = this.#audioContext.createMediaStreamSource(this.#stream);
@@ -125,20 +140,25 @@ export class TabAudioRecorder {
   }
 
   async #finish() {
-    const recording = new Blob(this.#chunks, { type: CONTAINER_TYPE });
-    const { extension } = this.#format;
-    const trim = this.#trim;
-    const timeline = this.#readTimeline();
-    this.#release();
+    this.#finishing = true;
+    try {
+      const recording = new Blob(this.#chunks, { type: CONTAINER_TYPE });
+      const { extension } = this.#format;
+      const trim = this.#trim;
+      const timeline = this.#readTimeline();
+      this.#release();
 
-    if (recording.size === 0) {
-      this.#onError(new Error('No audio was captured.'));
-    } else if (!trim || !timeline) {
-      this.#onComplete(recording, extension);
-    } else if (!timeline.audible) {
-      this.#onError(new Error('Only silence was recorded, so no file was saved.'));
-    } else {
-      this.#onComplete(await trimmed(recording, timeline), extension);
+      if (recording.size === 0) {
+        await this.#onError(new Error('No audio was captured.'));
+      } else if (!trim || !timeline) {
+        await this.#onComplete(recording, extension);
+      } else if (!timeline.audible) {
+        await this.#onError(new Error('Only silence was recorded, so no file was saved.'));
+      } else {
+        await this.#onComplete(await trimmed(recording, timeline), extension);
+      }
+    } finally {
+      this.#finishing = false;
     }
   }
 
@@ -173,12 +193,27 @@ export class TabAudioRecorder {
   }
 }
 
-/** Trims `recording`, or returns it whole if it cannot be trimmed. */
+/**
+ * Trims `recording`, or returns it whole if it cannot be trimmed or if
+ * trimming takes too long.
+ */
 async function trimmed(recording, { duration, audible }) {
+  let timer;
+  const timeLimit = new Promise((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error('Trimming took too long.')),
+      TRIM_TIME_LIMIT_MS,
+    );
+  });
   try {
-    return await trimRecording(recording, { ...audible, duration });
+    return await Promise.race([
+      trimRecording(recording, { ...audible, duration }),
+      timeLimit,
+    ]);
   } catch (err) {
     console.error('The recording could not be trimmed and is saved whole:', err);
     return recording;
+  } finally {
+    clearTimeout(timer);
   }
 }
