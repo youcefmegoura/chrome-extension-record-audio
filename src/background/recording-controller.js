@@ -20,8 +20,10 @@ import * as offscreenDocument from './offscreen-document.js';
 import * as saveWatchdog from './save-watchdog.js';
 import {
   autoStopPreference,
+  closeTabPreference,
   hearPreference,
   lastError,
+  recordedTab,
   saveSession,
   trimPreference,
 } from './storage.js';
@@ -40,17 +42,26 @@ function exclusive(task) {
 
 /** @returns {Promise<import('../shared/messages.js').RecorderState>} */
 async function readState() {
-  const [sessionActive, { saving }, hear, trim, autoStopSeconds, stopAt, error] =
-    await Promise.all([
-      offscreenDocument.exists(),
-      saveSession.get(),
-      hearPreference.get(),
-      trimPreference.get(),
-      autoStopPreference.get(),
-      autoStop.scheduledTime(),
-      lastError.get(),
-    ]);
-  const common = { hear, trim, autoStopSeconds, ...(error && { error }) };
+  const [
+    sessionActive,
+    { saving },
+    hear,
+    trim,
+    closeTab,
+    autoStopSeconds,
+    stopAt,
+    error,
+  ] = await Promise.all([
+    offscreenDocument.exists(),
+    saveSession.get(),
+    hearPreference.get(),
+    trimPreference.get(),
+    closeTabPreference.get(),
+    autoStopPreference.get(),
+    autoStop.scheduledTime(),
+    lastError.get(),
+  ]);
+  const common = { hear, trim, closeTab, autoStopSeconds, ...(error && { error }) };
   if (!sessionActive) return { status: Status.IDLE, ...common };
   if (saving) return { status: Status.SAVING, ...common };
   // `stopAt` is when the recording will stop by itself, or null.
@@ -99,6 +110,7 @@ async function endSession() {
   await autoStop.cancel();
   await saveWatchdog.disarm();
   await saveSession.clear();
+  await recordedTab.clear();
   await offscreenDocument.close();
 }
 
@@ -111,6 +123,7 @@ async function startRecording(tabId) {
   const streamId = await chrome.tabCapture.getMediaStreamId({ targetTabId: tabId });
   await offscreenDocument.create();
   try {
+    await recordedTab.set(tabId);
     await command(MessageType.START_CAPTURE, {
       streamId,
       hear: await hearPreference.get(),
@@ -124,13 +137,21 @@ async function startRecording(tabId) {
 
 // Reached from the popup and from the automatic stop alarm. If the offscreen
 // document stops preparing the recording without handing it over, the save
-// watchdog ends the session.
-async function stopRecording() {
+// watchdog ends the session. `closeTabWhenSaved` asks for the recorded tab to
+// be closed once the recording is saved.
+async function stopRecording({ closeTabWhenSaved = false } = {}) {
   const { status } = await readState();
   if (status !== Status.RECORDING) return;
   await autoStop.cancel();
   await beginSave();
+  if (closeTabWhenSaved) await saveSession.setTabToClose(await recordedTab.get());
   await command(MessageType.STOP_CAPTURE);
+}
+
+// Nobody may be there to close the tab after an automatic stop, so the user
+// can ask for it. The choice is read when the recording stops.
+async function stopRecordingAutomatically() {
+  await stopRecording({ closeTabWhenSaved: await closeTabPreference.get() });
 }
 
 // Changes only what the user hears. The recorder keeps the full signal.
@@ -168,13 +189,28 @@ export function buildFilename(date, extension) {
   return `tab-audio-${day}T${time}.${extension}`;
 }
 
-/** Ends the session once the download can no longer need the recorded data. */
+/** Closes a tab; the user may have closed it already. */
+async function closeTab(tabId) {
+  try {
+    await chrome.tabs.remove(tabId);
+  } catch {
+    // The tab no longer exists: there is nothing left to close.
+  }
+}
+
+/**
+ * Ends the session once the download can no longer need the recorded data.
+ * The tab to close is closed last and only after a successful save: closing
+ * it ends the capture, and after a failure the user may want to record again.
+ */
 async function finishSave(downloadState) {
   if (!SETTLED_DOWNLOAD_STATES.includes(downloadState)) return;
+  const { tabToClose } = await saveSession.get();
   await endSession();
   if (downloadState === 'interrupted') {
     throw new Error('The download was interrupted; the recording was not saved.');
   }
+  if (tabToClose !== null) await closeTab(tabToClose);
 }
 
 async function saveRecording(url, extension) {
@@ -242,12 +278,14 @@ export const start = (tabId) => executeUserAction(() => startRecording(tabId));
 export const stop = () => executeUserAction(stopRecording);
 export const setHear = (hear) => executeUserAction(() => applyHear(hear));
 export const setTrim = (trim) => executeUserAction(() => applyTrim(trim));
+export const setCloseTab = (closeTab) =>
+  executeUserAction(() => closeTabPreference.set(closeTab));
 export const setAutoStop = (seconds) => executeUserAction(() => applyAutoStop(seconds));
 export const cancelAutoStop = () => executeUserAction(() => autoStop.cancel());
 export const toggleHear = () =>
   executeUserAction(async () => applyHear(!(await hearPreference.get())));
 
-export const handleAutoStopAlarm = () => execute(stopRecording);
+export const handleAutoStopAlarm = () => execute(stopRecordingAutomatically);
 export const handleSaveWatchdogAlarm = () => execute(recoverSave);
 export const handleRecordingReady = (url, extension) =>
   execute(() => saveRecording(url, extension));

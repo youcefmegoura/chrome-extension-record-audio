@@ -23,12 +23,21 @@ function messagesOfType(type) {
   return chrome.sentMessages.filter((message) => message.type === type);
 }
 
-test('is idle, muted and set to trim by default', async () => {
+/** Records until the automatic stop fires, then hands the recording over. */
+async function recordUntilAutomaticStop() {
+  await controller.start(TAB_ID);
+  await controller.setAutoStop(120);
+  await controller.handleAutoStopAlarm();
+  await controller.handleRecordingReady(RECORDING_URL, EXTENSION);
+}
+
+test('is idle, muted, set to trim and to keep the tab open by default', async () => {
   const state = await controller.getState();
 
   assert.equal(state.status, 'idle');
   assert.equal(state.hear, false);
   assert.equal(state.trim, true);
+  assert.equal(state.closeTab, false);
   assert.equal(state.autoStopSeconds, 3600);
   assert.equal(state.error, undefined);
   assert.equal(chrome.badge.text, '');
@@ -332,6 +341,92 @@ test('the automatic stop alarm stops the recording', async () => {
 
   assert.equal(state.status, 'saving');
   assert.equal(chrome.alarms.all.has(AUTO_STOP_ALARM), false);
+});
+
+test('the close tab preference is remembered', async () => {
+  const state = await controller.setCloseTab(true);
+
+  assert.equal(state.closeTab, true);
+  assert.equal((await controller.getState()).closeTab, true);
+});
+
+test('the tab is closed once a recording stopped automatically is saved', async () => {
+  await controller.setCloseTab(true);
+  await recordUntilAutomaticStop();
+  // Closing the tab earlier would end the capture before the file is safe.
+  assert.deepEqual(chrome.tabs.removed, []);
+
+  await controller.handleDownloadChanged(chrome.downloads.settle(1, 'complete'));
+
+  assert.deepEqual(chrome.tabs.removed, [TAB_ID]);
+  assert.equal((await controller.getState()).status, 'idle');
+});
+
+test('the tab stays open after an automatic stop unless the user asked', async () => {
+  await recordUntilAutomaticStop();
+
+  await controller.handleDownloadChanged(chrome.downloads.settle(1, 'complete'));
+
+  assert.deepEqual(chrome.tabs.removed, []);
+});
+
+test('the tab stays open when the user stops the recording', async () => {
+  await controller.setCloseTab(true);
+  await controller.start(TAB_ID);
+  await controller.setAutoStop(120);
+  await controller.stop();
+  await controller.handleRecordingReady(RECORDING_URL, EXTENSION);
+
+  await controller.handleDownloadChanged(chrome.downloads.settle(1, 'complete'));
+
+  assert.deepEqual(chrome.tabs.removed, []);
+});
+
+test('the tab stays open when the recording could not be saved', async () => {
+  await controller.setCloseTab(true);
+  await recordUntilAutomaticStop();
+
+  await controller.handleDownloadChanged(chrome.downloads.settle(1, 'interrupted'));
+
+  assert.deepEqual(chrome.tabs.removed, []);
+});
+
+test('the close tab preference in force is the one at the automatic stop', async () => {
+  await controller.start(TAB_ID);
+  await controller.setAutoStop(120);
+  await controller.setCloseTab(true);
+  await controller.handleAutoStopAlarm();
+  await controller.setCloseTab(false);
+  await controller.handleRecordingReady(RECORDING_URL, EXTENSION);
+
+  await controller.handleDownloadChanged(chrome.downloads.settle(1, 'complete'));
+
+  assert.deepEqual(chrome.tabs.removed, [TAB_ID]);
+});
+
+test('a tab closed for one recording is not closed again for the next', async () => {
+  await controller.setCloseTab(true);
+  await recordUntilAutomaticStop();
+  await controller.handleDownloadChanged(chrome.downloads.settle(1, 'complete'));
+
+  await controller.start(TAB_ID + 1);
+  await controller.stop();
+  await controller.handleRecordingReady(RECORDING_URL, EXTENSION);
+  await controller.handleDownloadChanged(chrome.downloads.settle(2, 'complete'));
+
+  assert.deepEqual(chrome.tabs.removed, [TAB_ID]);
+});
+
+test('a tab the user already closed is not an error', async () => {
+  await controller.setCloseTab(true);
+  await recordUntilAutomaticStop();
+  chrome.tabs.closedByUser.add(TAB_ID);
+
+  await controller.handleDownloadChanged(chrome.downloads.settle(1, 'complete'));
+
+  const state = await controller.getState();
+  assert.equal(state.status, 'idle');
+  assert.equal(state.error, undefined);
 });
 
 test('the file is named after the local time and the recording format', () => {

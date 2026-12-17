@@ -15,6 +15,7 @@ export const MessageType = Object.freeze({
   STOP: 'stop',
   SET_HEAR: 'set-hear',
   SET_TRIM: 'set-trim',
+  SET_CLOSE_TAB: 'set-close-tab',
   SET_AUTO_STOP: 'set-auto-stop',
   CANCEL_AUTO_STOP: 'cancel-auto-stop',
   // background -> offscreen
@@ -44,6 +45,8 @@ export const Status = Object.freeze({
  * @property {boolean} hear whether the user hears the tab while it is recorded
  * @property {boolean} trim whether the silence at the start and at the end of
  *   a recording is removed from the saved file
+ * @property {boolean} closeTab whether the recorded tab is closed once a
+ *   recording stopped automatically has been saved
  * @property {number} autoStopSeconds the duration last chosen for the automatic stop
  * @property {number | null} [stopAt] when the recording stops by itself (ms
  *   since epoch), or null; only present while recording

@@ -119,16 +119,16 @@ body[data-status="recording"] .icon-start,
 body:not([data-hear="true"]) .icon-volume-up,
 body[data-hear="true"] .icon-volume-off { display: none; }
 
-/* Trim option: a label with a switch on its right. */
-#trim-row {
+/* An option: a label with a switch on its right. */
+.option {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin: 12px 4px 4px;
   cursor: pointer;
 }
-#trim {
+#trim-row { margin: 12px 4px 4px; }
+.switch {
   appearance: none;
   position: relative;
   flex: none;
@@ -141,7 +141,7 @@ body[data-hear="true"] .icon-volume-off { display: none; }
   cursor: pointer;
   transition: background-color 0.15s, border-color 0.15s;
 }
-#trim::before {
+.switch::before {
   content: "";
   position: absolute;
   top: 3px;
@@ -152,12 +152,12 @@ body[data-hear="true"] .icon-volume-off { display: none; }
   background: var(--outline);
   transition: transform 0.15s, background-color 0.15s;
 }
-#trim:checked { border-color: var(--primary); background: var(--primary); }
-#trim:checked::before { background: var(--on-primary); transform: translateX(16px); }
-#trim:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
-#trim:disabled { opacity: 0.38; cursor: default; }
+.switch:checked { border-color: var(--primary); background: var(--primary); }
+.switch:checked::before { background: var(--on-primary); transform: translateX(16px); }
+.switch:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.switch:disabled { opacity: 0.38; cursor: default; }
 @media (prefers-reduced-motion: reduce) {
-  #trim, #trim::before { transition: none; }
+  .switch, .switch::before { transition: none; }
 }
 
 /* Automatic stop: a card shown only while recording. */
@@ -241,6 +241,13 @@ body[data-scheduled="true"] #schedule-btn:hover { background: var(--state-layer)
   text-align: center;
 }
 body:not([data-scheduled="true"]) #schedule-note { display: none; }
+
+/* Applies to the automatic stop only, hence its place in the card. */
+#close-tab-row {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--divider);
+}
 
 #error { margin: 8px 0 0; color: var(--danger); }
 #error:empty { display: none; }

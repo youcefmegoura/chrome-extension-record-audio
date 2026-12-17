@@ -1,7 +1,8 @@
 // In-memory stand-in for the parts of the `chrome` API the extension uses.
 // Tests install it as `globalThis.chrome`, then drive it through the helpers
 // below (`offscreen.respond`, `downloads.settle`, ...) and inspect what the
-// code under test asked for (`sentMessages`, `badge`, `alarms.all`, ...).
+// code under test asked for (`sentMessages`, `badge`, `alarms.all`,
+// `tabs.removed`, ...).
 
 function createStorageArea() {
   const data = new Map();
@@ -75,6 +76,18 @@ export function createFakeChrome() {
       },
       async setBadgeBackgroundColor({ color }) {
         fake.badge.color = color;
+      },
+    },
+
+    tabs: {
+      removed: [],
+      // Ids of the tabs the user has closed; removing one of them fails.
+      closedByUser: new Set(),
+      async remove(tabId) {
+        if (fake.tabs.closedByUser.has(tabId)) {
+          throw new Error(`No tab with id: ${tabId}.`);
+        }
+        fake.tabs.removed.push(tabId);
       },
     },
 

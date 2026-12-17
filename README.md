@@ -17,7 +17,8 @@ gets the full audio.
 - Toolbar badge while recording: green when you can hear the tab, red when it
   is muted.
 - Automatic stop: end and save the recording after a duration you choose
-  (hours, minutes and seconds), with a live countdown.
+  (hours, minutes and seconds), with a live countdown. Optionally closes the
+  recorded tab once the file is saved.
 - Trims the silence at the start and at the end of the recording, without
   re-encoding it. On by default; a switch in the popup turns it off.
 - Saves the file automatically if the recorded tab is closed.
@@ -65,6 +66,11 @@ counted from the click. The fields then lock and count down, and the button
 becomes **Cancel**, which removes the timer and keeps recording. The popup can
 stay closed: the recording is stopped and saved in the background.
 
+With **Close the tab once saved** on, in the same card, the recorded tab is
+closed after an automatic stop, as soon as the file has been downloaded. The
+tab stays open when you stop the recording yourself, and when the recording
+could not be saved. Off by default.
+
 With **Trim silence at start and end** on, the saved file starts shortly
 before the first sound and ends shortly after the last one; silences in
 between are kept. The cut is made on one-second boundaries, so up to a second
@@ -91,6 +97,10 @@ in an [offscreen document](https://developer.chrome.com/docs/extensions/referenc
    stream directly, so the gain never affects the file.
 4. When the recording ends, the service worker downloads it and closes the
    offscreen document once the download has finished.
+5. If asked to, it then closes the recorded tab with
+   [`chrome.tabs.remove`](https://developer.chrome.com/docs/extensions/reference/api/tabs#method-remove),
+   which needs no permission. This comes last because closing a captured tab
+   ends its capture.
 
 Trimming does not decode the audio, which would not fit in memory for a long
 recording. While recording, an
