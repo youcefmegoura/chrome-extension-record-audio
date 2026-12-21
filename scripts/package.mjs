@@ -5,6 +5,9 @@
 //   passes the version computed by semantic-release)
 // - copies what Chrome needs to dist/tab-audio-recorder/
 // - zips that folder to dist/tab-audio-recorder.zip
+// - zips its contents to dist/tab-audio-recorder-store.zip, for the Chrome Web
+//   Store, which wants manifest.json at the root of the archive:
+//   https://developer.chrome.com/docs/webstore/prepare
 //
 // Requires the `zip` command.
 
@@ -33,7 +36,7 @@ function setManifestVersion(version) {
   writeFileSync(path, manifest.replace(MANIFEST_VERSION, `"version": "${version}"`));
 }
 
-function buildArchive() {
+function buildArchives() {
   const dist = join(root, 'dist');
   const staging = join(dist, PACKAGE_NAME);
   rmSync(dist, { recursive: true, force: true });
@@ -44,9 +47,11 @@ function buildArchive() {
   // The archive holds one folder, which the user selects with "Load unpacked".
   const archive = `${PACKAGE_NAME}.zip`;
   execFileSync('zip', ['-r', '-X', '-q', archive, PACKAGE_NAME], { cwd: dist });
-  return join('dist', archive);
+  const storeArchive = `${PACKAGE_NAME}-store.zip`;
+  execFileSync('zip', ['-r', '-X', '-q', join('..', storeArchive), '.'], { cwd: staging });
+  return [archive, storeArchive].map((name) => join('dist', name));
 }
 
 const [version] = process.argv.slice(2);
 if (version) setManifestVersion(version);
-console.log(`Packaged ${buildArchive()}.`);
+console.log(`Packaged ${buildArchives().join(' and ')}.`);

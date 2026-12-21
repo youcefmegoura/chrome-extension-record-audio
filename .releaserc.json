@@ -5,7 +5,10 @@
     "@semantic-release/release-notes-generator",
     [
       "@semantic-release/exec",
-      { "prepareCmd": "node scripts/package.mjs ${nextRelease.version}" }
+      {
+        "prepareCmd": "node scripts/package.mjs ${nextRelease.version}",
+        "successCmd": "echo \"version=${nextRelease.version}\" >> \"$GITHUB_OUTPUT\""
+      }
     ],
     ["@semantic-release/git", { "assets": ["manifest.json"] }],
     [

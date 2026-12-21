@@ -4,12 +4,19 @@
 # semantic-release reads the Conventional Commits made since the last release
 # (configuration in .releaserc.json) and, if any of them calls for one:
 #   - computes the next version (fix: patch, feat: minor, breaking change: major)
-#   - writes it to manifest.json and packages dist/tab-audio-recorder.zip
+#   - writes it to manifest.json and packages the archives in dist/
 #   - commits manifest.json back to main and tags the release
 #   - publishes a GitHub release with generated notes and the zip
 #
-# The zip keeps the same name in every release, so the download button in the
-# README always serves the latest version.
+# The zip keeps the same name in every release, so the manual install link in
+# the README always serves the latest version.
+#
+# When a release was made, a second job sends it to the Chrome Web Store and
+# submits it for review; the store publishes it once approved.
+# Sources: https://developer.chrome.com/docs/webstore/using-api
+#          https://developer.chrome.com/docs/webstore/service-accounts
+#          https://github.com/google-github-actions/auth
+# One-time setup of the Google side: store/publishing.md
 
 name: Release
 
@@ -17,8 +24,8 @@ on:
   push:
     branches: [main]
 
-permissions:
-  contents: write # push the version commit and the tag, create the release
+# Each job asks for the permissions it needs.
+permissions: {}
 
 concurrency:
   group: release
@@ -28,6 +35,11 @@ jobs:
   release:
     name: Release
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # push the version commit and the tag, create the release
+    outputs:
+      # Empty when the commits called for no release.
+      version: ${{ steps.release.outputs.version }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -38,6 +50,7 @@ jobs:
       - run: node scripts/validate.mjs
       - run: node --test
       - name: Release
+        id: release
         env:
           GITHUB_TOKEN: ${{ github.token }}
         # Run with npx so that the repository stays free of dependencies; the
@@ -48,3 +61,50 @@ jobs:
           --package @semantic-release/exec@7.1.0
           --package @semantic-release/git@11.0.1
           semantic-release
+      - name: Keep the Chrome Web Store archive for the next job
+        if: steps.release.outputs.version != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: store-archive
+          path: dist/tab-audio-recorder-store.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  publish-store:
+    name: Publish to the Chrome Web Store
+    needs: release
+    if: needs.release.outputs.version != ''
+    runs-on: ubuntu-latest
+    # Holds the variables below, and lets Google trust this job only.
+    environment:
+      name: chrome-web-store
+      url: https://chromewebstore.google.com/detail/tab-audio-recorder/jplddchkckofkpkdkjfiofekhnekcokd
+    permissions:
+      contents: read
+      id-token: write # prove to Google, without any stored key, who is asking
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+      - uses: actions/download-artifact@v8
+        with:
+          name: store-archive
+          path: dist
+      - name: Sign in to Google as the publishing service account
+        id: auth
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/chromewebstore
+          access_token_lifetime: 600s
+      - name: Upload and submit for review
+        env:
+          CWS_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+          CWS_PUBLISHER_ID: ${{ vars.CWS_PUBLISHER_ID }}
+          CWS_EXTENSION_ID: jplddchkckofkpkdkjfiofekhnekcokd
+        run: node scripts/publish-store.mjs dist/tab-audio-recorder-store.zip

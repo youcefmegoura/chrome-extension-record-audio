@@ -4,7 +4,7 @@ A Chrome extension that records the audio of the current tab to a `.m4a`
 file. You can mute or unmute what you hear at any time: the recording always
 gets the full audio.
 
-[![Download for Chrome](https://img.shields.io/github/v/release/youcefmegoura/chrome-extension-record-audio?label=Download%20for%20Chrome&logo=googlechrome&logoColor=white&color=0b57d0&style=for-the-badge)](https://github.com/youcefmegoura/chrome-extension-record-audio/releases/latest/download/tab-audio-recorder.zip)
+[![Add to Chrome](https://img.shields.io/chrome-web-store/v/jplddchkckofkpkdkjfiofekhnekcokd?label=Add%20to%20Chrome&logo=googlechrome&logoColor=white&color=0b57d0&style=for-the-badge)](https://chromewebstore.google.com/detail/tab-audio-recorder/jplddchkckofkpkdkjfiofekhnekcokd)
 
 ## Features
 
@@ -28,8 +28,18 @@ gets the full audio.
 
 ## Install
 
-The extension is not on the Chrome Web Store, so Chrome does not install it
-in one click. It needs Chrome 126 or later.
+Open the extension on the [Chrome Web Store](https://chromewebstore.google.com/detail/tab-audio-recorder/jplddchkckofkpkdkjfiofekhnekcokd)
+and click **Add to Chrome**. It needs Chrome 126 or later, and Chrome keeps it
+up to date by itself.
+
+Pin the extension to the toolbar (puzzle icon > pin) to see its badge.
+
+### Manual install
+
+Every version is also on the
+[releases page](https://github.com/youcefmegoura/chrome-extension-record-audio/releases),
+for when you want an earlier one, or the latest one while the store is still
+reviewing it. A version installed this way is not updated automatically.
 
 1. [Download the latest version](https://github.com/youcefmegoura/chrome-extension-record-audio/releases/latest/download/tab-audio-recorder.zip)
    and unzip it. Keep the `tab-audio-recorder` folder somewhere permanent:
@@ -37,12 +47,9 @@ in one click. It needs Chrome 126 or later.
 2. Open `chrome://extensions`.
 3. Turn on **Developer mode** (top right).
 4. Click **Load unpacked** and select the `tab-audio-recorder` folder.
-5. Pin the extension to the toolbar (puzzle icon > pin) to see its badge.
 
 To update, download the latest version again, replace the contents of the
 folder, and click the reload button of the extension in `chrome://extensions`.
-Earlier versions are on the
-[releases page](https://github.com/youcefmegoura/chrome-extension-record-audio/releases).
 
 ## Usage
 
@@ -132,6 +139,16 @@ instead of leaving the extension stuck in the saving state.
 | `downloads`  | Save the recording to your downloads folder.                  |
 | `storage`    | Remember your preferences and the state of a pending save.    |
 | `alarms`     | Stop the recording at the scheduled time.                     |
+
+## Privacy
+
+The extension collects nothing and makes no network request: see the
+[privacy policy](PRIVACY.md).
+
+## Contributing
+
+Bug reports and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md),
+which also explains how releases reach the Chrome Web Store.
 
 ## License
 

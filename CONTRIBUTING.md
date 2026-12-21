@@ -61,10 +61,17 @@ commits made since the last release and decides the next version:
 
 It then writes the version to `manifest.json`, commits it to `main`, tags it,
 and publishes a GitHub release with generated notes and the packaged
-extension, which the download button of the README serves.
+extension, which the manual install of the README serves.
+
+A second job of the same workflow uploads the release to the
+[Chrome Web Store](https://chromewebstore.google.com/detail/tab-audio-recorder/jplddchkckofkpkdkjfiofekhnekcokd)
+and submits it for review. The store publishes it once approved, usually
+within a few days, so the store can be one version behind the releases page
+for a while. [store/publishing.md](store/publishing.md) explains how the job
+signs in and how to set it up.
 
 semantic-release only runs in CI, through `npx`, so the repository still has
-no dependencies. To build the same archive locally (requires `zip`):
+no dependencies. To build the same archives locally (requires `zip`):
 
 ```sh
 node scripts/package.mjs
