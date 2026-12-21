@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<!--
+  Canvas for the Chrome Web Store images, rendered by store/screenshots.mjs.
+  It shows the real popup (src/popup/popup.html) in an iframe, next to a title.
+
+  Query parameters:
+    layout  "shot" (1280x800 screenshot, default) or "tile" (440x280 promo tile)
+    title   headline
+    text    sentence under the headline
+    state   JSON state handed to the popup (see RecorderState in src/shared/messages.js)
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>Store image</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; }
+      body {
+        display: flex;
+        align-items: center;
+        background: #f0f4f9;
+        color: #1f1f1f;
+        font-family: "Google Sans", Roboto, system-ui, sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      .brand { display: flex; align-items: center; gap: 14px; font-size: 22px; font-weight: 500; }
+      .brand img { width: 44px; height: 44px; }
+      h1 { margin: 36px 0 20px; font-size: 54px; line-height: 62px; font-weight: 500; letter-spacing: -0.5px; }
+      p { margin: 0; font-size: 24px; line-height: 34px; color: #474747; }
+
+      .copy { flex: 1; padding: 0 40px 0 96px; }
+      .stage { flex: none; width: 560px; height: 100%; display: flex; align-items: center; justify-content: center; }
+      iframe {
+        flex: none;
+        width: 300px;
+        border: 0;
+        border-radius: 12px;
+        background: #fff;
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15), 0 12px 40px rgba(11, 87, 208, 0.18);
+      }
+
+      body[data-layout="tile"] { justify-content: center; }
+      body[data-layout="tile"] .copy { flex: none; padding: 0 28px; text-align: center; }
+      body[data-layout="tile"] .brand { flex-direction: column; gap: 16px; font-size: 26px; }
+      body[data-layout="tile"] .brand img { width: 96px; height: 96px; }
+      body[data-layout="tile"] h1 { display: none; }
+      body[data-layout="tile"] p { margin-top: 10px; font-size: 15px; line-height: 21px; }
+      body[data-layout="tile"] .stage { display: none; }
+    </style>
+  </head>
+  <body>
+    <div class="copy">
+      <div class="brand"><img src="../icons/icon128.png" alt="">Tab Audio Recorder</div>
+      <h1 id="title"></h1>
+      <p id="text"></p>
+    </div>
+    <div class="stage"><iframe id="popup" title="Popup"></iframe></div>
+    <script>
+      const params = new URLSearchParams(location.search);
+      const layout = params.get('layout') ?? 'shot';
+      document.body.dataset.layout = layout;
+      document.getElementById('title').textContent = params.get('title') ?? '';
+      document.getElementById('text').textContent = params.get('text') ?? '';
+
+      if (layout === 'shot') {
+        const MAX_SCALE = 1.6;
+        const MAX_HEIGHT = 700;
+        const popup = document.getElementById('popup');
+        popup.addEventListener('load', () => {
+          // The popup renders once the (stubbed) service worker has answered.
+          setTimeout(() => {
+            const height = popup.contentDocument.body.scrollHeight;
+            popup.style.height = `${height}px`;
+            popup.style.transform = `scale(${Math.min(MAX_SCALE, MAX_HEIGHT / height)})`;
+          }, 200);
+        });
+        popup.src = `../src/popup/popup.html?state=${encodeURIComponent(params.get('state') ?? '{}')}`;
+      }
+    </script>
+  </body>
+</html>

@@ -130,6 +130,6 @@ The GitHub release is already made at that point. Fix the cause, then use
 | The upload did not succeed | The store refused the package, for example a version that is not higher than the published one. The Developer Dashboard shows the reason. |
 
 The visibility, the listing and the privacy answers are not changed by the
-job; they stay as set in the dashboard. After
+job; they stay as set in the dashboard (see [listing.md](listing.md)). After
 changing the visibility there, publish once from the dashboard before the
 next release.
